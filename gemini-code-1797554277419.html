@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RWA 實體資產碎片化模擬交易所 (MetaMask Sepolia 即時大廳版)</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts Noto Sans TC & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col lg:flex-row">
+
+    <!-- ==================== 左側個人與操作面板 ==================== -->
+    <aside class="w-full lg:w-80 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-6 flex flex-col justify-between shadow-sm z-20 flex-shrink-0">
+        <div class="space-y-5">
+            <!-- 1. 圓形頭像 + 暱稱 + 錢包地址 -->
+            <div class="flex flex-col items-center text-center pt-1">
+                <div class="relative group">
+                    <div id="avatarCircle" class="w-24 h-24 rounded-full bg-gradient-to-tr from-amber-500 to-orange-600 p-1 shadow-md">
+                        <div class="w-full h-full rounded-full bg-white flex items-center justify-center overflow-hidden">
+                            <span class="text-3xl">🦊</span>
+                        </div>
+                    </div>
+                    <span class="absolute bottom-1 right-1 w-4 h-4 bg-emerald-500 border-2 border-white rounded-full" title="已連線至即時多人大廳"></span>
+                </div>
+                <div class="mt-3 flex flex-col items-center gap-1">
+                    <span id="playerNicknameDisplay" class="font-black text-slate-800 text-base">尚未登入</span>
+                    <span id="playerWalletDisplay" class="px-2.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs font-mono font-bold">0x0000...0000</span>
+                </div>
+                <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                    <span class="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-bold">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                        <span>在線：<strong id="onlineCountSidebar">1</strong> 人</span>
+                    </span>
+                    <span id="networkBadge" class="text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full font-bold">
+                        Sepolia
+                    </span>
+                </div>
+            </div>
+
+            <!-- 2. MetaMask Sepolia 測試幣餘額框 -->
+            <div id="cashBalanceCard" class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 shadow-inner transition-colors">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">錢包測試幣餘額</span>
+                    <button id="refreshBalanceBtn" onclick="refreshWalletBalance()" 
+                        class="text-xs font-semibold text-amber-700 hover:text-amber-800 bg-amber-100/80 hover:bg-amber-200/80 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                        ↻ 重新整理
+                    </button>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span id="ethBalanceDisplay" class="text-2xl font-black text-emerald-600 tracking-tight">0.0000</span>
+                    <span class="text-xs font-bold text-slate-500">Sepolia ETH</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-2 space-y-0.5 leading-relaxed">
+                    <p>• 支援直接手輸 <strong>0x...</strong> 地址查詢餘額與代幣</p>
+                    <p>• 買入代幣會直接轉 <strong>Sepolia ETH</strong> 給賣家錢包</p>
+                </div>
+            </div>
+
+            <!-- 3. 賣家 + 按鈕 -->
+            <button onclick="openSellerModal()" 
+                class="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-lg rounded-2xl shadow-md hover:shadow-lg transform active:scale-[0.98] transition flex items-center justify-center gap-2.5 cursor-pointer">
+                <span>賣家</span>
+                <span class="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xl leading-none font-black">+</span>
+            </button>
+            <p class="text-[11px] text-center text-slate-400 -mt-3">上架商品並即時同步給全大廳買家</p>
+
+            <!-- 4. 代幣數總覽面板 -->
+            <div class="bg-white border-2 border-slate-200 rounded-2xl p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <svg class="w-5 h-5 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 11H9v-1H8v-2h1V9H8V7h1V6h2v1h1v2h-1v1h1v2h-1v1z"/>
+                        </svg>
+                        我的代幣數
+                    </span>
+                    <span id="totalTokensBadge" class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">0 枚</span>
+                </div>
+                
+                <div class="flex items-baseline justify-between text-xs text-slate-500 py-2 border-b border-slate-100">
+                    <span>持倉總市值</span>
+                    <span id="portfolioValueDisplay" class="font-bold text-slate-800 text-sm">0 ETH</span>
+                </div>
+
+                <!-- 持有代幣迷你清單 -->
+                <div id="sidebarHoldingsList" class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <p class="text-xs text-slate-400 text-center py-3">尚未持有任何資產代幣</p>
+                </div>
+
+                <button onclick="switchTab('portfolio')" class="mt-3 w-full py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                    管理資產 / 兌換實體 &rarr;
+                </button>
+            </div>
+        </div>
+
+        <!-- 底部大廳房間資訊 -->
+        <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+            <span>大廳房號：<strong id="roomCodeFooter" class="text-slate-600 font-mono">MAIN</strong></span>
+            <button onclick="openInviteModal()" class="text-blue-600 hover:text-blue-700 font-bold underline transition cursor-pointer">顯示 QR Code</button>
+        </div>
+    </aside>
+
+    <!-- ==================== 右側主區域 ==================== -->
+    <main class="flex-1 flex flex-col min-w-0">
+        
+        <!-- 1. 網頁頁頭 -->
+        <header class="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-10 shadow-sm">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-1 bg-amber-500 text-white text-xs font-black rounded-lg tracking-wider">SEPOLIA RWA</span>
+                        <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">多人即時 RWA 模擬交易大廳</h1>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">支援直接手輸錢包地址或連接 MetaMask，代幣持倉依錢包地址自動記錄與同步！</p>
+                </div>
+
+                <!-- 右上功能按鈕區：QR Code 邀請、自動市場波動狀態 & 分頁切換 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="openInviteModal()" 
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                        <span>📱 邀請多人 (QR Code)</span>
+                    </button>
+
+                    <div class="px-3 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                        title="系統每 10 秒自動模擬全場市場供需波動">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span>📈 自動波動 (<span id="marketCountdown">10</span>s)</span>
+                    </div>
+
+                    <div class="bg-slate-100 p-1 rounded-xl flex items-center">
+                        <button id="tab-hall" onclick="switchTab('hall')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-blue-600 shadow-sm transition cursor-pointer">
+                            交易大廳
+                        </button>
+                        <button id="tab-portfolio" onclick="switchTab('portfolio')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1">
+                            我的資產
+                            <span id="redeemableCountBadge" class="hidden px-1.5 py-0.2 bg-emerald-500 text-white text-[10px] rounded-full">!</span>
+                        </button>
+                        <button id="tab-history" onclick="switchTab('history')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                            全場動態
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 即時全場交易播報條 -->
+        <div class="bg-slate-900 text-white px-6 py-2 text-xs flex items-center gap-3 overflow-hidden">
+            <span class="px-2 py-0.5 bg-rose-500 text-white font-black rounded text-[10px] tracking-wider flex-shrink-0">LIVE 播報</span>
+            <div id="liveTickerText" class="truncate text-slate-200 font-medium">正在連線至多人即時交易大廳...</div>
+        </div>
+
+        <!-- 2. 主內容區 -->
+        <div class="flex-1 p-5 sm:p-6 max-w-7xl w-full mx-auto">
+
+            <!-- ========== 分頁 A：交易大廳 ========== -->
+            <section id="view-hall" class="space-y-5">
+                <!-- 搜尋與分類篩選列 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="categoryFilters">
+                        <button onclick="setCategory('全部')" class="cat-btn active px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition cursor-pointer whitespace-nowrap">全部資產</button>
+                        <button onclick="setCategory('明星小卡')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap">🌟 明星小卡</button>
+                        <button onclick="setCategory('限量球鞋')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap">👟 限量球鞋</button>
+                        <button onclick="setCategory('潮流公仔')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap">🧸 潮流公仔</button>
+                        <button onclick="setCategory('精品收藏')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap">👜 精品收藏</button>
+                    </div>
+
+                    <div class="relative w-full sm:w-64">
+                        <input id="searchInput" type="text" oninput="renderHall()" placeholder="搜尋商品名稱、賣家暱稱或錢包..." 
+                            class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- 商品卡片網格 -->
+                <div id="assetGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                    <!-- 由 JavaScript 動態渲染卡片 -->
+                </div>
+            </section>
+
+            <!-- ========== 分頁 B：我的資產庫與實體兌換 ========== -->
+            <section id="view-portfolio" class="hidden space-y-6">
+                <!-- 資產摘要卡 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">持有 RWA 代幣總估值</p>
+                        <p id="portTotalVal" class="text-2xl font-black text-slate-900 mt-1">0 ETH</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">可立即兌換實體商品數 (集滿 100%)</p>
+                        <p id="portRedeemableCount" class="text-2xl font-black text-emerald-600 mt-1">0 件</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">已領取實體收藏品</p>
+                        <p id="portRedeemedCount" class="text-2xl font-black text-indigo-600 mt-1">0 件</p>
+                    </div>
+                </div>
+
+                <!-- 我持有的代幣清單 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h2 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <span>🪙 我持有的碎片化代幣</span>
+                        <span class="text-xs font-normal text-slate-500">(集滿該商品 100% 代幣即可銷毀代幣並兌換實體商品)</span>
+                    </h2>
+                    <div id="portfolioHoldingsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- 動態生成 -->
+                    </div>
+                </div>
+
+                <!-- 已兌換的實體收藏庫 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h2 class="text-base font-bold text-slate-900 mb-4">📦 我的實體收藏保險箱 (已完成 100% RWA 實體交割)</h2>
+                    <div id="redeemedVaultGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- 動態生成 -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== 分頁 C：全場交易紀錄 ========== -->
+            <section id="view-history" class="hidden">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <h2 class="font-bold text-slate-900">📜 全大廳即時交易與鑄造紀錄</h2>
+                        <span class="text-xs text-slate-400">所有連線玩家的鑄造、買入、賣出與實體兌換都會即時記錄</span>
+                    </div>
+                    <div class="divide-y divide-slate-100" id="historyList">
+                        <!-- 動態生成 -->
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ==================== 彈窗 0：首次進入手輸錢包地址 / 連線 MetaMask ==================== -->
+    <div id="welcomeModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 text-center space-y-5">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-600 text-white flex items-center justify-center text-3xl shadow-lg">
+                🦊
+            </div>
+            <div>
+                <span class="px-3 py-1 bg-amber-50 text-amber-800 text-xs font-black rounded-full">Sepolia RWA 交易大廳</span>
+                <h2 class="text-2xl font-black text-slate-900 mt-2">輸入錢包地址進入大廳</h2>
+                <p class="text-xs text-slate-500 mt-1">直接手輸 0x 開頭錢包地址即可查看餘額與持有的 RWA 代幣數量！</p>
+            </div>
+
+            <form onsubmit="handleJoinLobby(event)" class="space-y-3.5 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">錢包地址 (0x...)</label>
+                    <input id="joinWalletInput" type="text" required placeholder="請貼上或手輸 0x 開頭的錢包地址" 
+                        class="w-full px-3.5 py-2.5 text-xs font-mono font-bold border-2 border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">顯示暱稱 (選填)</label>
+                    <input id="joinNicknameInput" type="text" maxlength="16" placeholder="例如：小美、阿哲（未填將自動用錢包簡稱）" 
+                        class="w-full px-3.5 py-2.5 text-sm font-bold border-2 border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 transition">
+                </div>
+                <button type="submit" id="joinSubmitBtn" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black text-sm rounded-2xl shadow-lg transition cursor-pointer">
+                    使用此地址進入交易大廳 &rarr;
+                </button>
+            </form>
+
+            <div class="border-t border-slate-100 pt-3">
+                <button type="button" onclick="connectMetaMaskWallet()" 
+                    class="w-full py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer">
+                    🦊 若有安裝 MetaMask，也可一鍵帶入錢包地址
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 3：QR Code 邀請與在線玩家名單 ==================== -->
+    <div id="inviteModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="text-lg font-black text-slate-900">📱 邀請大家一起加入交易</h3>
+                    <p class="text-xs text-slate-500">掃描 QR Code 即可進入同一個即時大廳</p>
+                </div>
+                <button onclick="closeInviteModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">✕</button>
+            </div>
+
+            <!-- QR Code 顯示區 -->
+            <div class="flex flex-col items-center bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
+                    <img id="qrCodeImg" src="" alt="大廳 QR Code" class="w-44 h-44 object-contain">
+                </div>
+                <p class="text-xs font-bold text-slate-700 mt-3">大廳代碼：<span id="inviteRoomCode" class="font-mono text-blue-600">MAIN</span></p>
+                <div class="mt-3 flex items-center gap-2 w-full">
+                    <input id="shareUrlInput" type="text" readonly class="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-600 font-mono">
+                    <button onclick="copyInviteLink()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap">
+                        複製連結
+                    </button>
+                </div>
+            </div>
+
+            <!-- 目前在線玩家列表 -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-700">🟢 目前大廳在線玩家 (<span id="onlineModalCount">1</span> 人)</span>
+                </div>
+                <div id="onlinePlayersList" class="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                    <!-- 動態渲染在線玩家 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 1：賣家上架鑄造 RWA 代幣 (賣家 +) ==================== -->
+    <div id="sellerModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+                <div>
+                    <h3 class="text-lg font-black text-slate-900">賣家上架 • 實體資產代幣化</h3>
+                    <p class="text-xs text-slate-500">買家購買時，Sepolia ETH 會直接轉入你的錢包！</p>
+                </div>
+                <button onclick="closeSellerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">✕</button>
+            </div>
+
+            <form id="sellerForm" onsubmit="handleCreateAsset(event)" class="p-6 space-y-4">
+                <!-- 商品照片上傳與快速範例 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">1. 商品實體照片 (自動壓縮最佳化)</label>
+                    <div class="flex items-center gap-4">
+                        <div class="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden flex-shrink-0">
+                            <img id="previewImg" src="https://i.postimg.cc/5trkj2nS/IMG-7885.jpg" alt="預覽" class="w-full h-full object-cover">
+                        </div>
+                        <div class="flex-1 space-y-2">
+                            <label class="inline-block px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer transition">
+                                📁 拍照或選擇商品圖片
+                                <input type="file" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+                            </label>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span class="text-[11px] text-slate-400 w-full">或點擊快速套用示意圖：</span>
+                                <button type="button" onclick="setPresetImage('https://i.postimg.cc/5trkj2nS/IMG-7885.jpg', '潮流公仔')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer">🧸 三麗鷗娃娃</button>
+                                <button type="button" onclick="setPresetImage('https://i.postimg.cc/Hkx25CJv/IMG-7873.jpg', '明星小卡')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer">🌟 明星小卡</button>
+                                <button type="button" onclick="setPresetImage('https://i.postimg.cc/HkcMdW8W/IMG-7882.jpg', '精品收藏')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer">👜 Dior精品包包</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 商品名稱與分類 -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">2. 商品名稱</label>
+                        <input id="newAssetName" type="text" required placeholder="例如：限定簽名明星小卡" 
+                            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">資產分類</label>
+                        <select id="newAssetCategory" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                            <option value="明星小卡">🌟 明星小卡</option>
+                            <option value="限量球鞋">👟 限量球鞋</option>
+                            <option value="潮流公仔">🧸 潮流公仔</option>
+                            <option value="精品收藏">👜 精品收藏</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 市價與代幣切割計算 (Sepolia ETH) -->
+                <div class="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-blue-900">3. RWA 代幣切割設定 (Sepolia ETH)</span>
+                        <span class="text-[11px] text-blue-600 font-medium">總估值 = 單枚 ETH × 發行代幣數</span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">商品總估值 (ETH)</label>
+                            <input id="newMarketValue" type="number" min="0.0001" step="0.0001" value="0.01" required oninput="recalcTokens('market')"
+                                class="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">單枚代幣價 (ETH)</label>
+                            <input id="newTokenPrice" type="number" min="0.0001" step="0.0001" value="0.001" required oninput="recalcTokens('price')"
+                                class="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">發行代幣總數</label>
+                            <input id="newTotalTokens" type="number" min="2" max="1000" step="1" value="10" required oninput="recalcTokens('supply')"
+                                class="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    <p id="tokenFormulaHint" class="text-xs text-blue-800 font-medium bg-white/80 px-3 py-1.5 rounded-lg">
+                        💡 總估值 <strong>0.01 ETH</strong> 將分割為 <strong>10 枚</strong>代幣，每枚 <strong>0.001 ETH</strong>（每枚代表 10.0% 實體所有權）。
+                    </p>
+                </div>
+
+                <!-- 賣家發行模式 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">4. 上架方式</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <label class="border border-slate-200 rounded-xl p-3 flex items-start gap-2 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/40">
+                            <input type="radio" name="listingMode" value="market" checked class="mt-0.5">
+                            <div>
+                                <span class="font-bold text-slate-800 block">全數公開發售 (IPO)</span>
+                                <span class="text-slate-500 text-[11px]">100% 代幣放入交易大廳，買家付款時 Sepolia ETH 直接進你錢包！</span>
+                            </div>
+                        </label>
+                        <label class="border border-slate-200 rounded-xl p-3 flex items-start gap-2 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/40">
+                            <input type="radio" name="listingMode" value="keepHalf" class="mt-0.5">
+                            <div>
+                                <span class="font-bold text-slate-800 block">自留 50% + 發售 50%</span>
+                                <span class="text-slate-500 text-[11px]">自己保留一半代幣，另一半上架販售。</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeSellerModal()" class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">取消</button>
+                    <button type="submit" id="createAssetSubmitBtn" class="px-6 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md cursor-pointer">
+                        確認鑄造並上架大廳
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 2：交易操作彈窗 (買入 / 賣出 / 代幣互換) ==================== -->
+    <div id="tradeModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <!-- 彈窗頂部商品資訊 -->
+            <div class="p-5 bg-slate-50 border-b border-slate-200 flex items-center gap-3.5">
+                <img id="tradeAssetImg" src="" alt="" class="w-16 h-16 rounded-2xl object-cover border border-slate-200 bg-white">
+                <div class="flex-1 min-w-0">
+                    <span id="tradeAssetCat" class="text-[10px] font-bold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md">分類</span>
+                    <h3 id="tradeAssetTitle" class="font-black text-slate-900 text-base truncate mt-0.5">商品名稱</h3>
+                    <p id="tradeAssetMeta" class="text-xs text-slate-500">估值 0.01 ETH • 單枚 0.001 ETH</p>
+                </div>
+                <button onclick="closeTradeModal()" class="w-8 h-8 rounded-full bg-white hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer">✕</button>
+            </div>
+
+            <!-- 操作模式切換 Tab -->
+            <div class="grid grid-cols-3 border-b border-slate-200 bg-white text-xs font-bold">
+                <button id="modeBtn-buy" onclick="setTradeMode('buy')" class="py-3 text-blue-600 border-b-2 border-blue-600 cursor-pointer">買入代幣</button>
+                <button id="modeBtn-sell" onclick="setTradeMode('sell')" class="py-3 text-slate-500 hover:text-slate-800 cursor-pointer">釋出代幣</button>
+                <button id="modeBtn-swap" onclick="setTradeMode('swap')" class="py-3 text-slate-500 hover:text-slate-800 cursor-pointer">代幣互換</button>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <!-- 模式 1：買入 -->
+                <div id="tradePanel-buy" class="space-y-3">
+                    <div class="flex justify-between text-xs text-slate-500">
+                        <span>大廳可購買代幣數：<strong id="buyAvailableSpan" class="text-slate-800">0</strong> 枚</span>
+                        <span>我的餘額：<strong id="buyCashSpan" class="text-emerald-600">0 ETH</strong></span>
+                    </div>
+                    <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                        收款賣家錢包：<span id="buySellerWalletSpan" class="font-mono font-bold">0x...</span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">購買數量 (枚)</label>
+                        <div class="flex items-center gap-2">
+                            <input id="buyQtyInput" type="number" min="1" value="1" oninput="updateTradeSummary()" 
+                                class="flex-1 px-3.5 py-2 text-base font-bold border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500">
+                            <button type="button" onclick="setMaxBuyQty()" class="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">最大數量</button>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-xl flex justify-between items-center">
+                        <span class="text-xs text-slate-600">應付總金額 (轉入賣家錢包)</span>
+                        <span id="buyTotalCost" class="text-lg font-black text-blue-600">0 ETH</span>
+                    </div>
+                    <button id="confirmBuyBtn" onclick="executeBuy()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md cursor-pointer">
+                        🦊 透過 MetaMask 付款買入
+                    </button>
+                </div>
+
+                <!-- 模式 2：釋出 -->
+                <div id="tradePanel-sell" class="hidden space-y-3">
+                    <div class="flex justify-between text-xs text-slate-500">
+                        <span>我持有的代幣數：<strong id="sellOwnedSpan" class="text-slate-800">0</strong> 枚</span>
+                        <span>當前單枚估值：<strong id="sellUnitSpan" class="text-emerald-600">0 ETH</strong></span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">釋出數量 (枚)</label>
+                        <div class="flex items-center gap-2">
+                            <input id="sellQtyInput" type="number" min="1" value="1" oninput="updateTradeSummary()" 
+                                class="flex-1 px-3.5 py-2 text-base font-bold border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500">
+                            <button type="button" onclick="setMaxSellQty()" class="px-3 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">全部釋出</button>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-xl flex justify-between items-center">
+                        <span class="text-xs text-slate-600">釋出代幣等值估值</span>
+                        <span id="sellTotalGain" class="text-lg font-black text-emerald-600">0 ETH</span>
+                    </div>
+                    <button onclick="executeSell()" class="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-md cursor-pointer">
+                        確認釋出代幣回大廳
+                    </button>
+                </div>
+
+                <!-- 模式 3：跨資產代幣互換 -->
+                <div id="tradePanel-swap" class="hidden space-y-3">
+                    <p class="text-xs text-slate-500">使用你手上的其他商品代幣，依照即時估值等值兌換此商品的代幣。</p>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">選擇你要支付的持有代幣</label>
+                        <select id="swapSourceSelect" onchange="updateSwapCalculation()" class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white">
+                            <!-- 動態生成 -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">支付數量 (枚)</label>
+                        <input id="swapPayQtyInput" type="number" min="1" value="1" oninput="updateSwapCalculation()" 
+                            class="w-full px-3.5 py-2 text-sm font-bold border border-slate-300 rounded-xl">
+                    </div>
+                    <div id="swapResultBox" class="bg-indigo-50 border border-indigo-100 p-3 rounded-xl text-xs text-indigo-900 space-y-1">
+                        <!-- 動態顯示換算結果 -->
+                    </div>
+                    <button onclick="executeSwap()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md cursor-pointer">
+                        確認執行代幣互換
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== Toast 訊息提示框 ==================== -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== ethers.js + 多人連線與即時交易核心 ==================== -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <script>
+        const SEPOLIA_CHAIN_ID_HEX = '0xaa36a7'; // 11155111
+        const SEPOLIA_RPC_URL = 'https://rpc.sepolia.org';
+        const SEPOLIA_PARAMS = {
+            chainId: SEPOLIA_CHAIN_ID_HEX,
+            chainName: 'Sepolia Testnet',
+            nativeCurrency: { name: 'Sepolia ETH', symbol: 'ETH', decimals: 18 },
+            rpcUrls: [SEPOLIA_RPC_URL],
+            blockExplorerUrls: ['https://sepolia.etherscan.io']
+        };
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let roomCode = (urlParams.get('room') || 'MAIN').toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'MAIN';
+
+        function getShareableLobbyUrl() {
+            const { protocol, origin, pathname } = window.location;
+            if (protocol === 'blob:') {
+                const cleanOrigin = pathname.startsWith('http') ? pathname.split('?')[0] : origin;
+                return `${cleanOrigin}?room=${roomCode}`;
+            }
+            return `${origin}${pathname}?room=${roomCode}`;
+        }
+
+        const TOPIC_PREFIX = `lilie0630_rwa_sepolia_v2/${roomCode}`;
+        const TOPIC_PRESENCE = `${TOPIC_PREFIX}/presence`;
+        const TOPIC_EVENT = `${TOPIC_PREFIX}/event`;
+        const TOPIC_SYNC = `${TOPIC_PREFIX}/sync`;
+
+        let mqttClient = null;
+        let myUid = 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        let myProfile = null;
+        let ethBalance = '0.0000';
+        let onlineMap = {};
+        // 依小寫錢包地址保存帳本：{ [walletLower]: { holdings: { [assetId]: qty }, redeemedItems: [] } }
+        let walletLedger = {};
+        let assetsList = [];
+        let historyList = [];
+        let selectedCategory = '全部';
+        let activeTradeAssetId = null;
+        let activeTradeMode = 'buy';
+        let marketSecondsLeft = 10;
+
+        const SEED_ASSETS = [
+            {
+                id: 'seed_1',
+                name: '三麗鷗娃娃',
+                category: '潮流公仔',
+                image: 'https://i.postimg.cc/5trkj2nS/IMG-7885.jpg',
+                marketValue: 0.005,
+                totalTokens: 5,
+                availableTokens: 5,
+                creatorName: '官方展示中心',
+                creatorWallet: '0x000000000000000000000000000000000000dEaD',
+                creatorUid: 'system-seed',
+                createdAt: Date.now() - 30000
+            },
+            {
+                id: 'seed_2',
+                name: '明星小卡',
+                category: '明星小卡',
+                image: 'https://i.postimg.cc/Hkx25CJv/IMG-7873.jpg',
+                marketValue: 0.01,
+                totalTokens: 10,
+                availableTokens: 10,
+                creatorName: '偶像收藏館',
+                creatorWallet: '0x000000000000000000000000000000000000dEaD',
+                creatorUid: 'system-seed',
+                createdAt: Date.now() - 20000
+            },
+            {
+                id: 'seed_3',
+                name: 'Dior精品包包',
+                category: '精品收藏',
+                image: 'https://i.postimg.cc/HkcMdW8W/IMG-7882.jpg',
+                marketValue: 0.05,
+                totalTokens: 20,
+                availableTokens: 20,
+                creatorName: '精品收藏家',
+                creatorWallet: '0x000000000000000000000000000000000000dEaD',
+                creatorUid: 'system-seed',
+                createdAt: Date.now() - 10000
+            }
+        ];
+
+        function normAddr(addr) {
+            return (addr || '').trim().toLowerCase();
+        }
+
+        function ensureWalletEntry(addr) {
+            const key = normAddr(addr);
+            if (!key) return { holdings: {}, redeemedItems: [] };
+            if (!walletLedger[key]) {
+                walletLedger[key] = { holdings: {}, redeemedItems: [] };
+            }
+            return walletLedger[key];
+        }
+
+        function getMyHoldings() {
+            if (!myProfile || !myProfile.wallet) return {};
+            return ensureWalletEntry(myProfile.wallet).holdings;
+        }
+
+        function getMyRedeemedItems() {
+            if (!myProfile || !myProfile.wallet) return [];
+            return ensureWalletEntry(myProfile.wallet).redeemedItems;
+        }
+
+        function shortenAddress(addr) {
+            if (!addr || addr.length < 10) return addr || '0x0000...0000';
+            return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+        }
+
+        function formatEth(num) {
+            return Number(Number(num || 0).toFixed(6)).toString();
+        }
+
+        async function ensureSepoliaNetwork() {
+            if (!window.ethereum) {
+                showToast('找不到 MetaMask！請先安裝 MetaMask 擴充功能才能發起鏈上轉帳。', 'error');
+                return false;
+            }
+            const currentChainId = await window.ethereum.request({ method: 'eth_chainId' });
+            if (currentChainId !== SEPOLIA_CHAIN_ID_HEX) {
+                try {
+                    await window.ethereum.request({
+                        method: 'wallet_switchEthereumChain',
+                        params: [{ chainId: SEPOLIA_CHAIN_ID_HEX }]
+                    });
+                } catch (switchError) {
+                    if (switchError.code === 4902) {
+                        await window.ethereum.request({
+                            method: 'wallet_addEthereumChain',
+                            params: [SEPOLIA_PARAMS]
+                        });
+                    } else {
+                        showToast('請在 MetaMask 中切換至 Sepolia 測試網路！', 'error');
+                        return false;
+                    }
+                }
+            }
+            document.getElementById('networkBadge').textContent = 'Sepolia ✓';
+            return true;
+        }
+
+        window.connectMetaMaskWallet = async function() {
+            const ok = await ensureSepoliaNetwork();
+            if (!ok) return;
+            try {
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                if (accounts && accounts[0]) {
+                    document.getElementById('joinWalletInput').value = accounts[0];
+                    await refreshWalletBalance(accounts[0]);
+                    showToast(`已帶入 MetaMask 錢包：${shortenAddress(accounts[0])}`);
+                }
+            } catch (err) {
+                showToast('已取消連接 MetaMask 錢包', 'error');
+            }
+        };
+
+        window.refreshWalletBalance = async function(targetAddr = null) {
+            const addr = targetAddr || (myProfile && myProfile.wallet);
+            if (!addr || !ethers.utils.isAddress(addr)) return;
+            try {
+                const provider = (window.ethereum)
+                    ? new ethers.providers.Web3Provider(window.ethereum)
+                    : new ethers.providers.JsonRpcProvider(SEPOLIA_RPC_URL);
+                const balWei = await provider.getBalance(addr);
+                const balEth = parseFloat(ethers.utils.formatEther(balWei));
+                ethBalance = balEth.toFixed(4);
+                renderSidebar();
+            } catch (e) {
+                console.error('查詢餘額失敗', e);
+            }
+        };
+
+        function initMultiplayer() {
+            document.getElementById('roomCodeFooter').textContent = roomCode;
+            document.getElementById('inviteRoomCode').textContent = roomCode;
+            assetsList = JSON.parse(JSON.stringify(SEED_ASSETS));
+            renderAll();
+
+            if (window.ethereum) {
+                window.ethereum.on('accountsChanged', (accounts) => {
+                    if (accounts && accounts[0] && myProfile) {
+                        myProfile.wallet = accounts[0];
+                        ensureWalletEntry(accounts[0]);
+                        if (!document.getElementById('joinNicknameInput').value) {
+                            myProfile.nickname = shortenAddress(accounts[0]);
+                        }
+                        refreshWalletBalance(accounts[0]);
+                        broadcastPresence(false);
+                        renderAll();
+                    }
+                });
+                window.ethereum.on('chainChanged', () => {
+                    if (myProfile && myProfile.wallet) refreshWalletBalance(myProfile.wallet);
+                });
+            }
+
+            mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+                clientId: myUid,
+                clean: true,
+                reconnectPeriod: 2000
+            });
+
+            mqttClient.on('connect', () => {
+                mqttClient.subscribe([TOPIC_PRESENCE, TOPIC_EVENT, TOPIC_SYNC]);
+                document.getElementById('liveTickerText').textContent = `已連線至 Sepolia 即時大廳 (${roomCode})！請輸入錢包地址加入。`;
+                
+                if (!myProfile) {
+                    document.getElementById('welcomeModal').classList.remove('hidden');
+                    document.getElementById('welcomeModal').classList.add('flex');
+                } else {
+                    broadcastPresence(true);
+                }
+            });
+
+            mqttClient.on('message', (topic, message) => {
+                try {
+                    const payload = JSON.parse(message.toString());
+                    if (topic === TOPIC_PRESENCE) handlePresenceMessage(payload);
+                    if (topic === TOPIC_EVENT) handleEventMessage(payload);
+                    if (topic === TOPIC_SYNC) handleSyncMessage(payload);
+                } catch (e) {
+                    console.error('解析訊息失敗', e);
+                }
+            });
+
+            setInterval(() => {
+                if (myProfile && mqttClient && mqttClient.connected) {
+                    broadcastPresence(false);
+                }
+                const now = Date.now();
+                let changed = false;
+                Object.keys(onlineMap).forEach(uid => {
+                    if (uid !== myUid && now - onlineMap[uid].lastSeen > 12000) {
+                        const leftUser = onlineMap[uid];
+                        delete onlineMap[uid];
+                        changed = true;
+                        showToast(`👋 ${leftUser.nickname} (${shortenAddress(leftUser.wallet)}) 離開了大廳`, 'info');
+                    }
+                });
+                if (changed) renderOnlinePlayers();
+            }, 4000);
+
+            setInterval(() => {
+                if (!myProfile) return;
+                marketSecondsLeft--;
+                if (marketSecondsLeft <= 0) {
+                    marketSecondsLeft = 10;
+                    simulateMarketFluctuation(true);
+                }
+                const countdownEl = document.getElementById('marketCountdown');
+                if (countdownEl) countdownEl.textContent = marketSecondsLeft;
+            }, 1000);
+        }
+
+        function broadcastPresence(isNewJoin = false) {
+            if (!mqttClient || !mqttClient.connected || !myProfile) return;
+            onlineMap[myUid] = { ...myProfile, lastSeen: Date.now() };
+            renderOnlinePlayers();
+
+            mqttClient.publish(TOPIC_PRESENCE, JSON.stringify({
+                uid: myUid,
+                nickname: myProfile.nickname,
+                wallet: myProfile.wallet,
+                isNewJoin,
+                timestamp: Date.now()
+            }));
+        }
+
+        function handlePresenceMessage(data) {
+            if (data.uid === myUid) return;
+            const isFirstTimeSeen = !onlineMap[data.uid];
+            onlineMap[data.uid] = {
+                uid: data.uid,
+                nickname: data.nickname,
+                wallet: data.wallet,
+                lastSeen: Date.now()
+            };
+            renderOnlinePlayers();
+
+            if (data.isNewJoin || isFirstTimeSeen) {
+                showToast(`🎉 ${data.nickname} (${shortenAddress(data.wallet)}) 進入了交易大廳！`, 'success');
+                if (myProfile) {
+                    broadcastPresence(false);
+                    mqttClient.publish(TOPIC_SYNC, JSON.stringify({
+                        targetUid: data.uid,
+                        assetsList,
+                        walletLedger,
+                        historyList: historyList.slice(0, 30)
+                    }));
+                }
+            }
+        }
+
+        function handleSyncMessage(data) {
+            if (data.targetUid !== myUid) return;
+            if (data.assetsList && data.assetsList.length > 0) {
+                assetsList = data.assetsList;
+            }
+            if (data.walletLedger) {
+                Object.entries(data.walletLedger).forEach(([addr, entry]) => {
+                    const localEntry = ensureWalletEntry(addr);
+                    localEntry.holdings = { ...(entry.holdings || {}), ...localEntry.holdings };
+                    if (Array.isArray(entry.redeemedItems) && entry.redeemedItems.length > 0) {
+                        localEntry.redeemedItems = entry.redeemedItems;
+                    }
+                });
+            }
+            if (data.historyList && data.historyList.length > 0) {
+                historyList = data.historyList;
+            }
+            renderAll();
+        }
+
+        function handleEventMessage(evt) {
+            if (evt.senderUid === myUid) return;
+
+            if (evt.action === 'CREATE_ASSET') {
+                assetsList.unshift(evt.asset);
+                if (evt.keptTokens > 0 && evt.asset.creatorWallet) {
+                    const creatorEntry = ensureWalletEntry(evt.asset.creatorWallet);
+                    creatorEntry.holdings[evt.asset.id] = (creatorEntry.holdings[evt.asset.id] || 0) + evt.keptTokens;
+                }
+                showToast(`🆕 ${evt.asset.creatorName} 上架了「${evt.asset.name}」！`, 'info');
+            } else if (evt.action === 'BUY_TOKEN') {
+                const target = assetsList.find(a => a.id === evt.assetId);
+                if (target) target.availableTokens = evt.newAvailable;
+                if (evt.buyerWallet) {
+                    const buyerEntry = ensureWalletEntry(evt.buyerWallet);
+                    buyerEntry.holdings[evt.assetId] = (buyerEntry.holdings[evt.assetId] || 0) + evt.qty;
+                }
+                if (myProfile && evt.sellerWallet && normAddr(evt.sellerWallet) === normAddr(myProfile.wallet)) {
+                    refreshWalletBalance(myProfile.wallet);
+                    showToast(`💰 ${evt.buyerName} 購買了你的代幣，${evt.totalCost} ETH 已轉入你的錢包！`);
+                }
+            } else if (evt.action === 'SELL_TOKEN') {
+                const target = assetsList.find(a => a.id === evt.assetId);
+                if (target) target.availableTokens = evt.newAvailable;
+                if (evt.actorWallet) {
+                    const actorEntry = ensureWalletEntry(evt.actorWallet);
+                    const cur = actorEntry.holdings[evt.assetId] || 0;
+                    const next = Math.max(0, cur - evt.qty);
+                    if (next <= 0) delete actorEntry.holdings[evt.assetId];
+                    else actorEntry.holdings[evt.assetId] = next;
+                }
+            } else if (evt.action === 'SWAP_TOKEN') {
+                const src = assetsList.find(a => a.id === evt.sourceId);
+                const tgt = assetsList.find(a => a.id === evt.targetId);
+                if (src) src.availableTokens = evt.newSourceAvailable;
+                if (tgt) tgt.availableTokens = evt.newTargetAvailable;
+                if (evt.actorWallet) {
+                    const actorEntry = ensureWalletEntry(evt.actorWallet);
+                    const nextSrc = (actorEntry.holdings[evt.sourceId] || 0) - evt.payQty;
+                    if (nextSrc <= 0) delete actorEntry.holdings[evt.sourceId];
+                    else actorEntry.holdings[evt.sourceId] = nextSrc;
+                    actorEntry.holdings[evt.targetId] = (actorEntry.holdings[evt.targetId] || 0) + evt.receiveQty;
+                }
+            } else if (evt.action === 'MARKET_FLUCTUATION') {
+                assetsList = evt.assetsList;
+                marketSecondsLeft = 10;
+            } else if (evt.action === 'REDEEM_ASSET') {
+                const target = assetsList.find(a => a.id === evt.assetId);
+                if (target) {
+                    target.redeemedBy = evt.redeemedBy;
+                    target.availableTokens = 0;
+                }
+                if (evt.actorWallet) {
+                    const actorEntry = ensureWalletEntry(evt.actorWallet);
+                    delete actorEntry.holdings[evt.assetId];
+                    if (evt.redeemedItem) {
+                        actorEntry.redeemedItems.unshift(evt.redeemedItem);
+                    }
+                }
+                showToast(`🎁 ${evt.redeemedBy} 集滿 100% 兌換了實體商品！`, 'info');
+            }
+
+            if (evt.historyEntry) {
+                historyList.unshift(evt.historyEntry);
+                document.getElementById('liveTickerText').textContent = `[${evt.historyEntry.type}] ${evt.historyEntry.detail} (${evt.historyEntry.amount})`;
+            }
+            renderAll();
+        }
+
+        function publishEvent(action, payload, historyType, historyDetail, historyAmount) {
+            const historyEntry = {
+                id: 'h_' + Date.now(),
+                type: historyType,
+                detail: historyDetail,
+                amount: historyAmount,
+                createdAt: Date.now()
+            };
+            historyList.unshift(historyEntry);
+            document.getElementById('liveTickerText').textContent = `[${historyType}] ${historyDetail} (${historyAmount})`;
+
+            if (mqttClient && mqttClient.connected) {
+                mqttClient.publish(TOPIC_EVENT, JSON.stringify({
+                    senderUid: myUid,
+                    action,
+                    ...payload,
+                    historyEntry
+                }));
+            }
+            renderAll();
+        }
+
+        // ==================== 玩家進房登入 ====================
+        window.handleJoinLobby = async function(e) {
+            e.preventDefault();
+            const wallet = document.getElementById('joinWalletInput').value.trim();
+            if (!ethers.utils.isAddress(wallet)) {
+                return showToast('請輸入有效的 0x 開頭錢包地址！', 'error');
+            }
+            const nicknameInput = document.getElementById('joinNicknameInput').value.trim();
+            const nickname = nicknameInput || shortenAddress(wallet);
+
+            ensureWalletEntry(wallet);
+            myProfile = {
+                uid: myUid,
+                nickname,
+                wallet
+            };
+
+            try {
+                if (window.location.protocol !== 'blob:' && !new URLSearchParams(window.location.search).get('room')) {
+                    window.history.replaceState({}, '', `?room=${roomCode}`);
+                }
+            } catch (_) {}
+
+            document.getElementById('welcomeModal').classList.add('hidden');
+            document.getElementById('welcomeModal').classList.remove('flex');
+
+            await refreshWalletBalance(wallet);
+            broadcastPresence(true);
+            publishEvent('PLAYER_JOIN', {}, '玩家加入', `${nickname} (${shortenAddress(wallet)}) 加入了 Sepolia 交易大廳！`, '已連線');
+            showToast(`歡迎 ${nickname}！錢包 ${shortenAddress(wallet)} 已就緒`);
+        };
+
+        // ==================== QR Code 邀請視窗 ====================
+        window.openInviteModal = function() {
+            const shareUrl = getShareableLobbyUrl();
+            document.getElementById('shareUrlInput').value = shareUrl;
+            document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(shareUrl)}`;
+            renderOnlinePlayers();
+            document.getElementById('inviteModal').classList.remove('hidden');
+            document.getElementById('inviteModal').classList.add('flex');
+        };
+        window.closeInviteModal = () => {
+            document.getElementById('inviteModal').classList.add('hidden');
+            document.getElementById('inviteModal').classList.remove('flex');
+        };
+        window.copyInviteLink = function() {
+            const input = document.getElementById('shareUrlInput');
+            input.select();
+            input.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            showToast('已複製大廳邀請連結！傳給同學即可加入');
+        };
+
+        function renderOnlinePlayers() {
+            const list = Object.values(onlineMap);
+            const count = Math.max(1, list.length);
+            document.getElementById('onlineCountSidebar').textContent = count;
+            document.getElementById('onlineModalCount').textContent = count;
+
+            const container = document.getElementById('onlinePlayersList');
+            if (list.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 py-2">目前僅你一人在線，快分享 QR Code 邀請同學吧！</p>`;
+                return;
+            }
+            container.innerHTML = list.map(p => `
+                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-100 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        <span class="font-bold text-slate-800">${escapeHtml(p.nickname)}</span>
+                        ${p.uid === myUid ? '<span class="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded font-bold">你</span>' : ''}
+                    </div>
+                    <span class="font-mono font-bold text-slate-500">${escapeHtml(shortenAddress(p.wallet))}</span>
+                </div>
+            `).join('');
+        }
+
+        // ==================== 工具函式 ====================
+        function getUnitPrice(asset) {
+            return Number((asset.marketValue / asset.totalTokens).toFixed(6));
+        }
+        function escapeHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str || '';
+            return d.innerHTML;
+        }
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-slate-800 text-white' : 'bg-emerald-600 text-white';
+            toast.className = `${colors} px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 max-w-sm`;
+            toast.innerHTML = `<span>${type === 'error' ? '⚠️' : '✅'}</span><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        window.simulateMarketFluctuation = function(isAuto = false) {
+            if (!myProfile || assetsList.length === 0) return;
+            assetsList.forEach(asset => {
+                if (asset.redeemedBy) return;
+                const changeRatio = 1 + (Math.random() * 0.2 - 0.09);
+                const updated = Math.max(0.0001 * asset.totalTokens, Number((asset.marketValue * changeRatio).toFixed(6)));
+                asset.marketValue = updated;
+            });
+            publishEvent(
+                'MARKET_FLUCTUATION',
+                { assetsList, actorName: isAuto ? '系統自動排程' : myProfile.nickname },
+                '市場波動',
+                `系統每10秒自動市場波動，所有商品 ETH 估值與單價已更新！`,
+                '估值變動'
+            );
+        };
+
+        // ==================== 分頁與篩選切換 ====================
+        window.switchTab = function(tabName) {
+            ['hall', 'portfolio', 'history'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+                const btn = document.getElementById(`tab-${t}`);
+                btn.className = t === tabName
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-blue-600 shadow-sm transition cursor-pointer flex items-center gap-1'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1';
+            });
+            renderAll();
+        };
+
+        window.setCategory = function(cat) {
+            selectedCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                const isMatch = (cat === '全部' && btn.textContent.includes('全部')) || btn.textContent.includes(cat);
+                btn.className = isMatch
+                    ? 'cat-btn active px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition cursor-pointer whitespace-nowrap'
+                    : 'cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap';
+            });
+            renderHall();
+        };
+
+        // ==================== 賣家上架鑄造邏輯 ====================
+        window.openSellerModal = function() {
+            if (!myProfile) {
+                document.getElementById('welcomeModal').classList.remove('hidden');
+                document.getElementById('welcomeModal').classList.add('flex');
+                return;
+            }
+            document.getElementById('sellerModal').classList.remove('hidden');
+            document.getElementById('sellerModal').classList.add('flex');
+            recalcTokens('market');
+        };
+        window.closeSellerModal = () => {
+            document.getElementById('sellerModal').classList.add('hidden');
+            document.getElementById('sellerModal').classList.remove('flex');
+        };
+        window.setPresetImage = (url, cat) => {
+            document.getElementById('previewImg').src = url;
+            document.getElementById('newAssetCategory').value = cat;
+        };
+        window.handleImageUpload = function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxSize = 240;
+                    let w = img.width, h = img.height;
+                    if (w > h && w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+                    else if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    document.getElementById('previewImg').src = canvas.toDataURL('image/jpeg', 0.65);
+                    showToast('商品圖片已上傳並最佳化完成！');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.recalcTokens = function(changedField) {
+            const market = parseFloat(document.getElementById('newMarketValue').value) || 0;
+            let price = parseFloat(document.getElementById('newTokenPrice').value) || 0;
+            let supply = parseInt(document.getElementById('newTotalTokens').value) || 0;
+
+            if ((changedField === 'market' || changedField === 'price') && price > 0) {
+                supply = Math.max(2, Math.round(market / price));
+                document.getElementById('newTotalTokens').value = supply;
+            } else if (changedField === 'supply' && supply > 0) {
+                price = Number((market / supply).toFixed(6));
+                document.getElementById('newTokenPrice').value = price;
+            }
+            const actualUnit = supply > 0 ? Number((market / supply).toFixed(6)) : 0;
+            const sharePct = supply > 0 ? (100 / supply).toFixed(1) : 0;
+            document.getElementById('tokenFormulaHint').innerHTML =
+                `💡 總估值 <strong>${formatEth(market)} ETH</strong> 將分割為 <strong>${supply} 枚</strong>代幣，每枚 <strong>${formatEth(actualUnit)} ETH</strong>（每枚代表 ${sharePct}% 實體所有權）。`;
+        };
+
+        window.handleCreateAsset = function(e) {
+            e.preventDefault();
+            if (!myProfile) return;
+            const name = document.getElementById('newAssetName').value.trim();
+            const category = document.getElementById('newAssetCategory').value;
+            const image = document.getElementById('previewImg').src;
+            const marketValue = parseFloat(document.getElementById('newMarketValue').value);
+            const totalTokens = parseInt(document.getElementById('newTotalTokens').value);
+            const listingMode = document.querySelector('input[name="listingMode"]:checked').value;
+
+            if (!name || marketValue <= 0 || totalTokens < 2) {
+                showToast('請填寫正確的商品名稱、ETH 估值與代幣數量（至少 2 枚）', 'error');
+                return;
+            }
+
+            let availableTokens = totalTokens;
+            let keptTokens = 0;
+            if (listingMode === 'keepHalf') {
+                keptTokens = Math.floor(totalTokens / 2);
+                availableTokens = totalTokens - keptTokens;
+            }
+
+            const newAsset = {
+                id: 'asset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                name, category, image, marketValue, totalTokens, availableTokens,
+                creatorName: myProfile.nickname,
+                creatorWallet: myProfile.wallet,
+                creatorUid: myUid,
+                createdAt: Date.now()
+            };
+
+            assetsList.unshift(newAsset);
+            if (keptTokens > 0) {
+                const myHoldings = getMyHoldings();
+                myHoldings[newAsset.id] = (myHoldings[newAsset.id] || 0) + keptTokens;
+            }
+
+            publishEvent(
+                'CREATE_ASSET',
+                { asset: newAsset, keptTokens },
+                '賣家上架',
+                `${myProfile.nickname} (${shortenAddress(myProfile.wallet)}) 上架了「${name}」，估值 ${formatEth(marketValue)} ETH，發行 ${totalTokens} 枚代幣！`,
+                `${totalTokens} 枚`
+            );
+            closeSellerModal();
+            document.getElementById('sellerForm').reset();
+            showToast(`成功上架「${name}」，收款錢包為 ${shortenAddress(myProfile.wallet)}！`);
+        };
+
+        // ==================== 交易彈窗 (買入 / 釋出 / 互換) ====================
+        window.openTradeModal = function(assetId, defaultMode = 'buy') {
+            if (!myProfile) {
+                document.getElementById('welcomeModal').classList.remove('hidden');
+                document.getElementById('welcomeModal').classList.add('flex');
+                return;
+            }
+            const asset = assetsList.find(a => a.id === assetId);
+            if (!asset) return;
+            activeTradeAssetId = assetId;
+            const unitPrice = getUnitPrice(asset);
+            const myHoldings = getMyHoldings();
+            const myOwned = myHoldings[assetId] || 0;
+
+            document.getElementById('tradeAssetImg').src = asset.image;
+            document.getElementById('tradeAssetCat').textContent = asset.category;
+            document.getElementById('tradeAssetTitle').textContent = asset.name;
+            document.getElementById('tradeAssetMeta').textContent = `估值 ${formatEth(asset.marketValue)} ETH • 單枚 ${formatEth(unitPrice)} ETH`;
+
+            document.getElementById('buyAvailableSpan').textContent = asset.availableTokens;
+            document.getElementById('buyCashSpan').textContent = `${ethBalance} ETH`;
+            document.getElementById('buySellerWalletSpan').textContent = asset.creatorWallet || '未設定收款地址';
+            document.getElementById('buyQtyInput').value = asset.availableTokens > 0 ? 1 : 0;
+
+            document.getElementById('sellOwnedSpan').textContent = myOwned;
+            document.getElementById('sellUnitSpan').textContent = `${formatEth(unitPrice)} ETH`;
+            document.getElementById('sellQtyInput').value = myOwned > 0 ? 1 : 0;
+
+            const swapSelect = document.getElementById('swapSourceSelect');
+            swapSelect.innerHTML = '';
+            const otherHoldings = Object.entries(myHoldings).filter(([id, qty]) => id !== assetId && qty > 0);
+            if (otherHoldings.length === 0) {
+                swapSelect.innerHTML = `<option value="">(目前沒有其他商品的代幣可用於互換)</option>`;
+            } else {
+                otherHoldings.forEach(([id, qty]) => {
+                    const srcAsset = assetsList.find(a => a.id === id);
+                    if (srcAsset) {
+                        const opt = document.createElement('option');
+                        opt.value = id;
+                        opt.textContent = `${srcAsset.name} (持有 ${qty} 枚，單價 ${formatEth(getUnitPrice(srcAsset))} ETH)`;
+                        swapSelect.appendChild(opt);
+                    }
+                });
+            }
+
+            setTradeMode(defaultMode);
+            updateTradeSummary();
+            updateSwapCalculation();
+            document.getElementById('tradeModal').classList.remove('hidden');
+            document.getElementById('tradeModal').classList.add('flex');
+        };
+        window.closeTradeModal = () => {
+            document.getElementById('tradeModal').classList.add('hidden');
+            document.getElementById('tradeModal').classList.remove('flex');
+            activeTradeAssetId = null;
+        };
+        window.setTradeMode = function(mode) {
+            activeTradeMode = mode;
+            ['buy', 'sell', 'swap'].forEach(m => {
+                document.getElementById(`tradePanel-${m}`).classList.toggle('hidden', m !== mode);
+                document.getElementById(`modeBtn-${m}`).className = m === mode
+                    ? 'py-3 text-blue-600 border-b-2 border-blue-600 cursor-pointer'
+                    : 'py-3 text-slate-500 hover:text-slate-800 cursor-pointer';
+            });
+        };
+        window.setMaxBuyQty = function() {
+            const asset = assetsList.find(a => a.id === activeTradeAssetId);
+            if (!asset) return;
+            const unit = getUnitPrice(asset);
+            const affordable = unit > 0 ? Math.floor(parseFloat(ethBalance || '0') / unit) : 0;
+            const maxQty = Math.min(asset.availableTokens, affordable);
+            document.getElementById('buyQtyInput').value = Math.max(0, maxQty);
+            updateTradeSummary();
+        };
+        window.setMaxSellQty = function() {
+            if (!myProfile) return;
+            document.getElementById('sellQtyInput').value = getMyHoldings()[activeTradeAssetId] || 0;
+            updateTradeSummary();
+        };
+        window.updateTradeSummary = function() {
+            const asset = assetsList.find(a => a.id === activeTradeAssetId);
+            if (!asset) return;
+            const unitPrice = getUnitPrice(asset);
+            const buyQty = parseInt(document.getElementById('buyQtyInput').value) || 0;
+            const sellQty = parseInt(document.getElementById('sellQtyInput').value) || 0;
+            document.getElementById('buyTotalCost').textContent = `${formatEth(buyQty * unitPrice)} ETH`;
+            document.getElementById('sellTotalGain').textContent = `${formatEth(sellQty * unitPrice)} ETH`;
+        };
+        window.updateSwapCalculation = function() {
+            const targetAsset = assetsList.find(a => a.id === activeTradeAssetId);
+            const sourceId = document.getElementById('swapSourceSelect').value;
+            const payQty = Math.max(0, parseInt(document.getElementById('swapPayQtyInput').value) || 0);
+            const resultBox = document.getElementById('swapResultBox');
+            if (!targetAsset || !sourceId) {
+                resultBox.innerHTML = `<p>請先取得其他商品代幣，即可在此跨商品互換！</p>`;
+                return;
+            }
+            const sourceAsset = assetsList.find(a => a.id === sourceId);
+            const sourceUnit = getUnitPrice(sourceAsset), targetUnit = getUnitPrice(targetAsset);
+            const totalValue = payQty * sourceUnit;
+            const receivableTokens = Math.floor((totalValue + 1e-12) / targetUnit);
+            resultBox.innerHTML = `
+                <p>支付估值：<strong>${payQty} 枚</strong> × ${formatEth(sourceUnit)} ETH = <strong>${formatEth(totalValue)} ETH</strong></p>
+                <p>可換得目標代幣：<strong>${receivableTokens} 枚</strong>「${escapeHtml(targetAsset.name)}」</p>
+            `;
+        };
+
+        window.executeBuy = async function() {
+            const asset = assetsList.find(a => a.id === activeTradeAssetId);
+            const qty = parseInt(document.getElementById('buyQtyInput').value);
+            if (!asset || !qty || qty <= 0) return showToast('請輸入有效的購買數量', 'error');
+            if (qty > asset.availableTokens) return showToast('大廳剩餘代幣不足！', 'error');
+            if (!ethers.utils.isAddress(asset.creatorWallet)) {
+                return showToast('此商品沒有有效的賣家收款錢包地址', 'error');
+            }
+
+            const networkOk = await ensureSepoliaNetwork();
+            if (!networkOk) return;
+
+            const totalEth = Number((qty * getUnitPrice(asset)).toFixed(6));
+            const btn = document.getElementById('confirmBuyBtn');
+
+            try {
+                btn.disabled = true;
+                btn.textContent = '⏳ 等待 MetaMask 確認交易...';
+
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                await provider.send('eth_requestAccounts', []);
+                const signer = provider.getSigner();
+
+                const tx = await signer.sendTransaction({
+                    to: asset.creatorWallet,
+                    value: ethers.utils.parseEther(totalEth.toString())
+                });
+
+                btn.textContent = '⏳ 區塊鏈打包確認中...';
+                showToast(`已送出交易 (${shortenAddress(tx.hash)})，等待上鍊確認...`, 'info');
+                await tx.wait();
+
+                asset.availableTokens -= qty;
+                const myHoldings = getMyHoldings();
+                myHoldings[asset.id] = (myHoldings[asset.id] || 0) + qty;
+                await refreshWalletBalance(myProfile.wallet);
+
+                publishEvent(
+                    'BUY_TOKEN',
+                    {
+                        assetId: asset.id,
+                        qty,
+                        newAvailable: asset.availableTokens,
+                        sellerWallet: asset.creatorWallet,
+                        buyerWallet: myProfile.wallet,
+                        buyerName: myProfile.nickname,
+                        totalCost: totalEth
+                    },
+                    '買入成交',
+                    `${myProfile.nickname} 轉帳 ${totalEth} ETH 給 ${shortenAddress(asset.creatorWallet)}，買入 ${qty} 枚「${asset.name}」代幣`,
+                    `${totalEth} ETH`
+                );
+
+                closeTradeModal();
+                showToast(
+                    myHoldings[asset.id] >= asset.totalTokens
+                        ? `🎉 恭喜集滿 100%「${asset.name}」代幣！現在可以兌換實體商品了！`
+                        : `付款成功！已取得 ${qty} 枚「${asset.name}」代幣`
+                );
+            } catch (err) {
+                console.error('交易失敗', err);
+                showToast(`交易未完成：${err?.reason || err?.message || '已取消'}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🦊 透過 MetaMask 付款買入';
+            }
+        };
+
+        window.executeSell = function() {
+            const asset = assetsList.find(a => a.id === activeTradeAssetId);
+            const qty = parseInt(document.getElementById('sellQtyInput').value);
+            const myHoldings = getMyHoldings();
+            const owned = myHoldings[asset.id] || 0;
+            if (!asset || !qty || qty <= 0 || qty > owned) return showToast('持有的代幣數量不足！', 'error');
+
+            const totalVal = Number((qty * getUnitPrice(asset)).toFixed(6));
+            myHoldings[asset.id] = owned - qty;
+            if (myHoldings[asset.id] <= 0) delete myHoldings[asset.id];
+            asset.availableTokens += qty;
+
+            publishEvent(
+                'SELL_TOKEN',
+                { assetId: asset.id, qty, newAvailable: asset.availableTokens, actorWallet: myProfile.wallet },
+                '釋出代幣',
+                `${myProfile.nickname} 釋出 ${qty} 枚「${asset.name}」代幣回大廳`,
+                `${qty} 枚`
+            );
+
+            closeTradeModal();
+            showToast(`已釋出 ${qty} 枚「${asset.name}」代幣（估值 ${totalVal} ETH）`);
+        };
+
+        window.executeSwap = function() {
+            const targetAsset = assetsList.find(a => a.id === activeTradeAssetId);
+            const sourceId = document.getElementById('swapSourceSelect').value;
+            const payQty = parseInt(document.getElementById('swapPayQtyInput').value);
+            const sourceAsset = assetsList.find(a => a.id === sourceId);
+            const myHoldings = getMyHoldings();
+            if (!targetAsset || !sourceAsset || !payQty || payQty <= 0 || payQty > (myHoldings[sourceId] || 0)) {
+                return showToast('來源代幣持有數量不足！', 'error');
+            }
+            const payValue = payQty * getUnitPrice(sourceAsset);
+            const receiveQty = Math.floor((payValue + 1e-12) / getUnitPrice(targetAsset));
+            if (receiveQty <= 0 || receiveQty > targetAsset.availableTokens) return showToast('目標代幣不足或估值不足 1 枚！', 'error');
+
+            myHoldings[sourceId] -= payQty;
+            if (myHoldings[sourceId] <= 0) delete myHoldings[sourceId];
+            myHoldings[targetAsset.id] = (myHoldings[targetAsset.id] || 0) + receiveQty;
+            sourceAsset.availableTokens += payQty;
+            targetAsset.availableTokens -= receiveQty;
+
+            publishEvent(
+                'SWAP_TOKEN',
+                {
+                    sourceId, targetId: targetAsset.id,
+                    payQty, receiveQty,
+                    actorWallet: myProfile.wallet,
+                    newSourceAvailable: sourceAsset.availableTokens,
+                    newTargetAvailable: targetAsset.availableTokens
+                },
+                '代幣互換',
+                `${myProfile.nickname} 用 ${payQty} 枚「${sourceAsset.name}」互換獲得 ${receiveQty} 枚「${targetAsset.name}」`,
+                `${receiveQty} 枚`
+            );
+
+            closeTradeModal();
+            showToast(`互換成功！獲得 ${receiveQty} 枚「${targetAsset.name}」代幣！`);
+        };
+
+        window.redeemPhysicalAsset = function(assetId) {
+            const asset = assetsList.find(a => a.id === assetId);
+            const myHoldings = getMyHoldings();
+            if (!asset || (myHoldings[assetId] || 0) < asset.totalTokens) {
+                return showToast(`需要集滿全部 ${asset ? asset.totalTokens : ''} 枚代幣才能兌換實體商品！`, 'error');
+            }
+            delete myHoldings[assetId];
+            asset.redeemedBy = `${myProfile.nickname} (${shortenAddress(myProfile.wallet)})`;
+            asset.availableTokens = 0;
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}/${now.getMonth()+1}/${now.getDate()} ${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+            const redeemedItem = {
+                name: asset.name, category: asset.category, image: asset.image,
+                marketValue: asset.marketValue, redeemedAt: dateStr
+            };
+            getMyRedeemedItems().unshift(redeemedItem);
+
+            publishEvent(
+                'REDEEM_ASSET',
+                { assetId, redeemedBy: asset.redeemedBy, actorWallet: myProfile.wallet, redeemedItem },
+                '實體交割',
+                `🎉 ${asset.redeemedBy} 集滿 100% 代幣，成功兌換實體「${asset.name}」！`,
+                '實體領取'
+            );
+            switchTab('portfolio');
+            showToast(`🎁 兌換成功！「${asset.name}」已存入你的實體收藏保險箱！`);
+        };
+
+        // ==================== 畫面渲染函式 ====================
+        function renderSidebar() {
+            if (!myProfile) return;
+            document.getElementById('playerNicknameDisplay').textContent = myProfile.nickname;
+            document.getElementById('playerWalletDisplay').textContent = shortenAddress(myProfile.wallet);
+            document.getElementById('ethBalanceDisplay').textContent = ethBalance;
+
+            const myHoldings = getMyHoldings();
+            let totalTokens = 0, totalVal = 0, redeemableCount = 0;
+            const listEl = document.getElementById('sidebarHoldingsList');
+            const entries = Object.entries(myHoldings).filter(([id, qty]) => qty > 0 && assetsList.some(a => a.id === id));
+
+            if (entries.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">尚未持有任何資產代幣</p>`;
+            } else {
+                listEl.innerHTML = entries.map(([id, qty]) => {
+                    const asset = assetsList.find(a => a.id === id);
+                    const val = Number((qty * getUnitPrice(asset)).toFixed(6));
+                    totalTokens += qty;
+                    totalVal += val;
+                    if (qty >= asset.totalTokens) redeemableCount++;
+                    return `
+                        <div onclick="openTradeModal('${id}', 'sell')" class="flex items-center justify-between bg-slate-50 hover:bg-slate-100 p-2 rounded-xl cursor-pointer transition">
+                            <div class="min-w-0 pr-2">
+                                <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(asset.name)}</p>
+                                <p class="text-[10px] text-slate-500">持有 ${qty}/${asset.totalTokens} 枚 ${qty >= asset.totalTokens ? '✨可兌換' : ''}</p>
+                            </div>
+                            <span class="text-xs font-black text-blue-600 flex-shrink-0">${formatEth(val)} ETH</span>
+                        </div>`;
+                }).join('');
+            }
+            document.getElementById('totalTokensBadge').textContent = `${totalTokens} 枚`;
+            document.getElementById('portfolioValueDisplay').textContent = `${formatEth(totalVal)} ETH`;
+
+            const badge = document.getElementById('redeemableCountBadge');
+            badge.textContent = redeemableCount;
+            badge.classList.toggle('hidden', redeemableCount === 0);
+        }
+
+        window.renderHall = function() {
+            const grid = document.getElementById('assetGrid');
+            const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+            const filtered = assetsList.filter(a => !a.redeemedBy &&
+                (selectedCategory === '全部' || a.category === selectedCategory) &&
+                (!keyword || a.name.toLowerCase().includes(keyword) || (a.creatorName || '').toLowerCase().includes(keyword) || (a.creatorWallet || '').toLowerCase().includes(keyword))
+            );
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center"><p class="text-slate-400 text-sm">目前沒有符合條件的資產商品，點擊左側「賣家 +」成為第一位發行人吧！</p></div>`;
+                return;
+            }
+            const holdings = getMyHoldings();
+            grid.innerHTML = filtered.map(asset => {
+                const unitPrice = getUnitPrice(asset);
+                const myOwned = holdings[asset.id] || 0;
+                const ownershipPct = Math.min(100, Math.round((myOwned / asset.totalTokens) * 100));
+                const isFull = myOwned >= asset.totalTokens;
+                const isMine = myProfile && asset.creatorWallet && normAddr(asset.creatorWallet) === normAddr(myProfile.wallet);
+                return `
+                    <div class="bg-white rounded-3xl border-2 ${isFull ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-slate-200'} overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                        <div>
+                            <div class="relative aspect-square bg-slate-100 overflow-hidden">
+                                <img src="${asset.image}" onerror="this.src='https://placehold.co/400x400/e2e8f0/475569?text=RWA+Asset'" class="w-full h-full object-cover hover:scale-105 transition duration-300">
+                                <span class="absolute top-3 left-3 px-2.5 py-1 bg-slate-900/80 backdrop-blur-sm text-white text-[11px] font-bold rounded-xl">${escapeHtml(asset.category)}</span>
+                                <span class="absolute top-3 right-3 px-2.5 py-1 ${isMine ? 'bg-indigo-600 text-white' : 'bg-white/95 text-slate-800'} backdrop-blur-sm text-[11px] font-bold rounded-xl shadow-sm">
+                                    ${isMine ? '⭐ 我上架的商品' : `賣家: ${escapeHtml(shortenAddress(asset.creatorWallet))}`}
+                                </span>
+                                ${myOwned > 0 ? `<div class="absolute bottom-2.5 left-2.5 right-2.5 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-xl shadow-sm"><div class="flex justify-between text-[11px] font-bold mb-1"><span class="text-slate-700">我持有 ${myOwned} 枚</span><span class="${isFull ? 'text-emerald-600' : 'text-blue-600'}">${ownershipPct}% 所有權</span></div><div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full ${isFull ? 'bg-emerald-500' : 'bg-blue-600'} rounded-full" style="width: ${ownershipPct}%"></div></div></div>` : ''}
+                            </div>
+                            <div class="p-4 space-y-2.5">
+                                <h3 class="font-black text-slate-900 text-base truncate" title="${escapeHtml(asset.name)}">${escapeHtml(asset.name)}</h3>
+                                <div class="bg-slate-50 rounded-2xl p-3 space-y-1.5 border border-slate-100 text-xs">
+                                    <div class="flex items-center justify-between"><span class="text-slate-500 font-medium">總估值 =</span><span class="font-black text-slate-900 text-sm">${formatEth(asset.marketValue)} ETH</span></div>
+                                    <div class="flex items-center justify-between"><span class="text-slate-500 font-medium">單枚代幣價 =</span><span class="font-bold text-blue-600">${formatEth(unitPrice)} ETH / 枚</span></div>
+                                    <div class="flex items-center justify-between pt-1 border-t border-slate-200/70"><span class="text-slate-500 font-medium">代幣數 =</span><span class="font-black ${asset.availableTokens > 0 ? 'text-emerald-600' : 'text-slate-400'}">剩 ${asset.availableTokens} / 共 ${asset.totalTokens} 枚</span></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="px-4 pb-4 pt-1 space-y-2">
+                            ${isFull ? `<button onclick="redeemPhysicalAsset('${asset.id}')" class="w-full py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-xs rounded-xl shadow-sm cursor-pointer animate-pulse">🎁 集滿 100%！立即兌換實體商品</button>` : ''}
+                            <div class="grid grid-cols-2 gap-2">
+                                <button onclick="openTradeModal('${asset.id}', 'buy')" ${asset.availableTokens <= 0 ? 'disabled' : ''} class="py-2 px-3 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs rounded-xl transition cursor-pointer">${asset.availableTokens > 0 ? '買入代幣' : '已全數售罄'}</button>
+                                <button onclick="openTradeModal('${asset.id}', '${myOwned > 0 ? 'sell' : 'swap'}')" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer">${myOwned > 0 ? '釋出 / 互換' : '代幣互換'}</button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        };
+
+        function renderPortfolio() {
+            if (!myProfile) return;
+            const holdingsGrid = document.getElementById('portfolioHoldingsGrid');
+            const vaultGrid = document.getElementById('redeemedVaultGrid');
+            const myHoldings = getMyHoldings();
+            const myRedeemed = getMyRedeemedItems();
+            let totalVal = 0, redeemableCount = 0;
+            const entries = Object.entries(myHoldings).filter(([id, qty]) => qty > 0 && assetsList.some(a => a.id === id));
+
+            holdingsGrid.innerHTML = entries.length === 0
+                ? `<p class="col-span-full text-xs text-slate-400 py-6 text-center">此錢包地址目前尚未持有任何代幣，前往交易大廳挑選感興趣的實體資產吧！</p>`
+                : entries.map(([id, qty]) => {
+                    const asset = assetsList.find(a => a.id === id);
+                    const val = Number((qty * getUnitPrice(asset)).toFixed(6));
+                    totalVal += val;
+                    const pct = Math.min(100, Math.round((qty / asset.totalTokens) * 100));
+                    const isFull = qty >= asset.totalTokens;
+                    if (isFull) redeemableCount++;
+                    return `
+                        <div class="border border-slate-200 rounded-2xl p-4 flex items-center gap-4 bg-slate-50/50">
+                            <img src="${asset.image}" class="w-20 h-20 rounded-xl object-cover flex-shrink-0 border border-slate-200">
+                            <div class="flex-1 min-w-0 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2"><h4 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(asset.name)}</h4><span class="text-xs font-black text-blue-600">${formatEth(val)} ETH</span></div>
+                                <p class="text-xs text-slate-500">持有 <strong>${qty}</strong> / ${asset.totalTokens} 枚 (${pct}%)</p>
+                                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div class="h-full ${isFull ? 'bg-emerald-500' : 'bg-blue-600'}" style="width: ${pct}%"></div></div>
+                                <div class="pt-1 flex flex-wrap gap-2">
+                                    ${isFull ? `<button onclick="redeemPhysicalAsset('${id}')" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer">🎁 兌換實體商品</button>` : `<button onclick="openTradeModal('${id}', 'buy')" class="px-2.5 py-1 bg-blue-600 text-white text-xs font-bold rounded-lg cursor-pointer">繼續湊齊 100%</button>`}
+                                    <button onclick="openTradeModal('${id}', 'sell')" class="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-lg cursor-pointer">釋出 / 互換</button>
+                                </div>
+                            </div>
+                        </div>`;
+                }).join('');
+
+            vaultGrid.innerHTML = myRedeemed.length === 0
+                ? `<p class="col-span-full text-xs text-slate-400 py-6 text-center">尚無已交割的實體商品。當你集滿某商品 100% 的代幣後即可在此兌換實體！</p>`
+                : myRedeemed.map(item => `
+                    <div class="border-2 border-emerald-200 bg-emerald-50/40 rounded-2xl p-4 flex items-center gap-3.5">
+                        <img src="${item.image}" class="w-16 h-16 rounded-xl object-cover border border-emerald-200">
+                        <div class="min-w-0">
+                            <span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-md">已實體交割</span>
+                            <h4 class="font-bold text-slate-900 text-sm truncate mt-1">${escapeHtml(item.name)}</h4>
+                            <p class="text-[11px] text-slate-500">交割估值 ${formatEth(item.marketValue)} ETH</p>
+                            <p class="text-[10px] text-slate-400">${escapeHtml(item.redeemedAt)}</p>
+                        </div>
+                    </div>`).join('');
+
+            document.getElementById('portTotalVal').textContent = `${formatEth(totalVal)} ETH`;
+            document.getElementById('portRedeemableCount').textContent = `${redeemableCount} 件`;
+            document.getElementById('portRedeemedCount').textContent = `${myRedeemed.length} 件`;
+        }
+
+        function renderHistory() {
+            const listEl = document.getElementById('historyList');
+            listEl.innerHTML = historyList.length === 0
+                ? `<p class="p-8 text-center text-xs text-slate-400">尚無交易紀錄</p>`
+                : historyList.map(h => {
+                    const d = h.createdAt ? new Date(h.createdAt) : new Date();
+                    const timeStr = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}:${d.getSeconds().toString().padStart(2,'0')}`;
+                    return `
+                        <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="px-2.5 py-1 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg flex-shrink-0">${escapeHtml(h.type)}</span>
+                                <p class="text-xs text-slate-700 truncate">${escapeHtml(h.detail)}</p>
+                            </div>
+                            <div class="text-right flex-shrink-0">
+                                <p class="text-xs font-black text-slate-900">${escapeHtml(h.amount)}</p>
+                                <p class="text-[10px] text-slate-400">${timeStr}</p>
+                            </div>
+                        </div>`;
+                }).join('');
+        }
+
+        function renderAll() { renderSidebar(); renderHall(); renderPortfolio(); renderHistory(); }
+
+        if (document.readyState === 'complete') initMultiplayer();
+        else window.addEventListener('load', initMultiplayer);
+    </script>
+</body>
+</html>
